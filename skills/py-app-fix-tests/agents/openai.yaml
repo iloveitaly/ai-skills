@@ -1,0 +1,3 @@
+interface:
+  display_name: "Python App Fix Tests"
+  short_description: "Fix unit, command, and integration tests and stop on service failures"
