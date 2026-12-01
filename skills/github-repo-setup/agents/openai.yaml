@@ -1,0 +1,3 @@
+interface:
+  display_name: "GitHub Repo Setup"
+  short_description: "Add standardized GitHub repo config: metadata.json, PR template, branch protection, merge settings, and Justfile github_* recipes"
