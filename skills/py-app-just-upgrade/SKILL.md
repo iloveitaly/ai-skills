@@ -11,7 +11,7 @@ Commit and push the upgrade and any call-site edits. `just upgrade` only stages 
 
 Cut `upgrade/YYYY-MM-DD` from `origin/master` before `just upgrade`. Leave other unpushed commits on their own branch.
 
-`instructions.md`, `commands.md`, and `.gitignore` go in one commit by themselves. The message is `docs(ai): updating instructions`. Skip that commit when they have no diff.
+`instructions.md`, `commands.md`, and `.gitignore` go in one commit by themselves. The message is `docs(ai): updating instructions`. Skip that commit when they have no diff. Use `LEFTHOOK=0 git commit --only <files> -m "..."` when creating fixed-message commits so lefthook's interactive `aiautocommit` `prepare-commit-msg` hook does not rewrite the message and `--only` does not sweep already-staged upgrade files.
 
 ## Non-interactive command
 
@@ -66,7 +66,7 @@ Keep these three in lockstep:
 | Source | Field |
 | --- | --- |
 | `pyproject.toml` | exact pin `playwright==X.Y.Z` (do not use a floating range) |
-| `docker-compose.yml` `chrome.image` | `ghcr.io/iloveitaly/playwright-loophole:vX.Y.Z` |
+| `docker-compose.yml` `chrome.image` | `ghcr.io/iloveitaly/playwright-loophole:vX.Y.Z-noble` (preserve any existing distro suffix such as `-noble`) |
 | lockfile | `uv.lock` entry for `playwright` at `X.Y.Z` |
 
 `.service-versions` `chrome` is the Chromium *browser* build string from `just py_cli write-versions` (live browser via the websocket or a host launch). It is not the Playwright package version. Refresh it after the image pin changes; do not invent the string by hand.
@@ -74,10 +74,10 @@ Keep these three in lockstep:
 `playwright==X.Y.Z` is an exact pin, so `uv sync -U` will not advance it. After `py_upgrade`, always check for a newer aligned pair:
 
 1. Read the current pin from `pyproject.toml` and the current image tag from `docker-compose.yml`. They must already match. If they do not, fix that before upgrading.
-2. Find the newest Playwright Python release on PyPI (`uv pip index versions playwright` or the GitHub `microsoft/playwright-python` releases).
-3. List `ghcr.io/iloveitaly/playwright-loophole` tags (GHCR token + `/v2/iloveitaly/playwright-loophole/tags/list`, or `docker pull` probes). Eligible tags look like `vX.Y.Z` (ignore `latest`, distro suffixes like `vX.Y.Z-noble`, and arch-only tags except as proof the version exists).
-4. Choose the newest `X.Y.Z` that exists on both PyPI and as image tag `vX.Y.Z`. Prefer an exact `vX.Y.Z` tag, not `latest`.
-5. If that version is newer than the current pin: set `playwright==X.Y.Z` in `pyproject.toml`, set `chrome.image` to `ghcr.io/iloveitaly/playwright-loophole:vX.Y.Z`, run `uv lock` / `uv sync` so `uv.lock` matches, always use `just docker_*` for docker operations when possible (e.g. `just docker_up --latest` to pull and recreate services, inject `LOCALIAS_CA_B64`, sync `docker-hosts`, and refresh `.service-versions`), then continue with `playwright install` and `just py_cli write-versions`.
+2. Find the newest Playwright Python release on PyPI (`curl -s https://pypi.org/pypi/playwright/json | jq -r '.info.version'` or `gh release list -R microsoft/playwright-python --exclude-pre-releases --limit 5`).
+3. List `ghcr.io/iloveitaly/playwright-loophole` tags (GHCR token + `/v2/iloveitaly/playwright-loophole/tags/list`, or `docker pull` probes). Match the repo's existing tag shape (`vX.Y.Z-<distro>` when pinned to a distro like `-noble`, otherwise `vX.Y.Z`; ignore `latest`, bare distro tags like `noble`, and arch-only tags except as proof the version exists).
+4. Choose the newest `X.Y.Z` that exists on both PyPI and as the matching image tag (`vX.Y.Z-<distro>` or `vX.Y.Z`). Prefer an exact versioned tag, not `latest`.
+5. If that version is newer than the current pin: set `playwright==X.Y.Z` in `pyproject.toml`, set `chrome.image` to `ghcr.io/iloveitaly/playwright-loophole:vX.Y.Z-<distro>` (or `:vX.Y.Z` if no distro suffix is used), run `uv lock` / `uv sync` so `uv.lock` matches, always use `just docker_*` for docker operations when possible (e.g. `just docker_up --latest` to pull and recreate services, inject `LOCALIAS_CA_B64`, sync `docker-hosts`, and refresh `.service-versions`), then continue with `playwright install` and `just py_cli write-versions`.
 6. If PyPI is ahead of every published loophole tag, leave the pin at the newest version that has an image. Do not float `playwright` past the image. Note the lag in the PR body (Playwright release vs missing `vX.Y.Z` tag).
 7. Do not switch the compose image back to `:latest`. The pin exists so CI and local compose do not silently drift when `latest` moves.
 
@@ -128,4 +128,6 @@ To investigate whether a check already failed before the upgrade, inspect the ba
 
 You may run `direnv allow .` in directories you create for testing to authorize their `.envrc` files. Other direnv failures remain subject to the stop rule below.
 
-If the failure is direnv, PATH, pnpm/tool precedence or version shadowing, Docker, certificates, or secrets, stop and report it immediately without attempting workarounds. Do not record the workaround in this skill. Do not rewrite visual snapshots to match a local-only rendering difference.
+If the failure is direnv, PATH, pnpm/tool precedence or version shadowing, Docker, certificates, or secrets, stop and report it immediately without attempting workarounds. Do not record the workaround in this skill. Never run `just localias_restart` non-interactively (it stops the daemon first, then blocks on a `sudo` password prompt to restart it).
+
+Do not rewrite visual snapshots to match a local-only rendering difference. However, `ghcr.io/iloveitaly/playwright-loophole:vX.Y.Z` tags can be rebuilt in place and shift Linux Chromium font rendering in CI without changing the version tag. When CI fails only on `playwright-visual-snapshot` diffs (even if reproduced on `master`), inspect the CI `actual_*.png` and `diff_*.png` artifacts to confirm only expected rendering/font shifts, then refresh the baselines with `just py_playwright_visual-download` rather than regenerating locally with `--update-snapshots` (macOS arm64 Chromium can emit different PNG bytes than CI x86_64).
