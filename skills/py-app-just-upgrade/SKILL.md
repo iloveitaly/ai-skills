@@ -34,7 +34,7 @@ just upgrade --yes
 5. `js_upgrade`: npm-check-updates, `pnpm install`, `pnpm audit --fix=update`, `update-browserslist-db`, `git add` `web/package.json` and `web/pnpm-*.yaml`. `pnpm audit --fix=update` can exit 0 with unresolved vulnerabilities; review them as described in Security findings.
 6. `py_upgrade`: `uv sync -U --group=debugging-extras`, `uv tool upgrade --all`, `git add` `pyproject.toml` `uv.lock`
 7. Playwright / docker chrome alignment (see below). Do this after `py_upgrade` and before treating the run as finished.
-8. `upgrade` body: `playwright install`, `just py_cli write-versions`, `git add .service-versions`
+8. `upgrade` body: `playwright install`, `just py_cli write-versions`, `git add .service-versions`. If `write-versions` fails with `ENOTFOUND chrome.*` because the compose `chrome` service is not running, start services with `just docker_up` (omit `--latest` unless pulling a bumped image), then re-run `just py_cli write-versions` and `git add .service-versions`.
 
 `.config/mise.toml` version precision plus `minimum_release_age = "14d"` is the upgrade ceiling. `mise upgrade` warns and skips newer releases inside that window. A run that changes nothing because of that window is finished. Do not loosen the window. `min_version` records the mise binary that is running. `mise self-update --yes` can report an older eligible release and leave a newer already-installed mise in place.
 
@@ -101,7 +101,7 @@ Report remaining advisory counts by severity and distinguish advisory count from
 
 ## Usage updates
 
-Skip patch bumps. Diff `web/package.json`, `pyproject.toml`, the lockfiles, `.github/workflows/actions.lock`, and the `gh-actions-lock` `--pin` sites against the base branch. A pin bump for `github/gh-actions-lock` is a tooling change: review its release notes before keeping it. `gh actions-lock --relock` can advance a floating major tag to a newer upstream SHA, including across a minor/patch within that major. Review that action's changelog the same way before keeping the pin. Review a lockfile-only bump when this repo imports that package. For each minor, major, or tooling/pin bump, read the changelog for:
+Skip patch bumps. Diff `web/package.json`, `pyproject.toml`, the lockfiles (including `.config/mise*.lock`, `.config/mise.dev.toml` `min_version`, and git-sourced `uv.lock` SHA bumps), `.github/workflows/actions.lock`, and the `gh-actions-lock` `--pin` sites against the base branch. A pin bump for `github/gh-actions-lock` is a tooling change: review its release notes before keeping it. `gh actions-lock --relock` can advance a floating major tag to a newer upstream SHA, including across a minor/patch within that major. Review that action's changelog the same way before keeping the pin. Review a lockfile-only bump when this repo imports that package or invokes it via config/hooks (e.g. `mise` tools such as `aiautocommit`). For each minor, major, or tooling/pin bump, read the changelog for:
 
 1. **Deprecations or replacements** matching a call site here, then change that call site in the same change as the upgrade. Do not leave a "consider this later" note in place of the edit.
 2. **Improvements** (new flags, options, APIs, or fixes that resolve existing workarounds/`TODO`s in this repo). Apply clear, low-risk improvements with the upgrade; surface improvements that carry tradeoffs or need broader refactoring concisely in the PR description and final summary.
@@ -112,7 +112,7 @@ A symbol present in a package's types and browser entry can be missing from its 
 
 ### Clerk integration helper (`tests/integration/clerk.py`)
 
-When present, `tests/integration/clerk.py` adapts `@clerk/testing` (`clerk/javascript` `packages/testing/src/playwright` and `packages/testing/src/common/setup.ts`). During an upgrade, inspect the upstream git history and files referenced in `tests/integration/clerk.py`'s docstring for material changes (e.g. route deduplication, FAPI/backend retry logic, error diagnostics, or captcha-bypass handling). If they have materially changed, update `tests/integration/clerk.py` to match the upstream behavior and record the change in the usage-edits table. Do not add unit tests for `tests/integration/clerk.py` or upgrade edits; the existing test suite already covers this functionality.
+When present, `tests/integration/clerk.py` adapts `@clerk/testing` (`clerk/javascript` `packages/testing/src/playwright` and `packages/testing/src/common/setup.ts`). During an upgrade, inspect upstream commits touching those paths since the last commit modifying `tests/integration/clerk.py` (`git log -1 --format=%cI tests/integration/clerk.py`) for material changes (e.g. route deduplication, navigation redirect handling, FAPI/backend retry logic, error diagnostics, or captcha-bypass handling). If they have materially changed, update `tests/integration/clerk.py` to match the upstream behavior and record the change (with upstream commit SHAs) in the usage-edits table. Do not add unit tests for `tests/integration/clerk.py` or upgrade edits; the existing test suite already covers this functionality.
 
 ## PR description
 
@@ -122,12 +122,12 @@ For usage edits, include a table with package, old version, new version, what ch
 
 ## Done
 
-`just upgrade --yes` can exit 0 and still leave the pull request red. After the usage edits, run `just dev_lint`, `just js_lint`, `just py_lint`, `just js_test`, and `just py_test`. Backend runs `dev_lint` before `py_lint`. Frontend runs `js_lint` before `js_test`. Push and watch the pull request until Backend and Frontend pass. Deploy stays skipped off `master`.
+`just upgrade --yes` can exit 0 and still leave the pull request red. After the usage edits, run `just dev_lint`, `just db_lint`, `just js_lint`, `just py_lint`, `just js_test`, and `just py_test` (matching CI plus `pre-push` hooks). Backend runs `dev_lint` before `py_lint`. Frontend runs `js_lint` before `js_test`. Push and watch the pull request until Backend and Frontend pass. Deploy stays skipped off `master`.
 
 To investigate whether a check already failed before the upgrade, inspect the base commit's GitHub Actions results and executed steps first. A green run establishes a baseline only for checks it actually ran. Create a separate checkout only when the missing baseline evidence matters; account for its environment setup before running commands. Distinguish reproduced baseline failures from suspected ones and avoid expanding the upgrade into unrelated repairs.
 
 You may run `direnv allow .` in directories you create for testing to authorize their `.envrc` files. Other direnv failures remain subject to the stop rule below.
 
-If the failure is direnv, PATH, pnpm/tool precedence or version shadowing, Docker, certificates, or secrets, stop and report it immediately without attempting workarounds. Do not record the workaround in this skill. Never run `just localias_restart` non-interactively (it stops the daemon first, then blocks on a `sudo` password prompt to restart it).
+If the failure is direnv, PATH, pnpm/tool precedence or version shadowing, Docker daemon/networking/auth (as opposed to starting an unstarted compose service with `just docker_up`), certificates, or secrets, stop and report it immediately without attempting workarounds. Do not record the workaround in this skill. Never run `just localias_restart` non-interactively (it stops the daemon first, then blocks on a `sudo` password prompt to restart it).
 
 Do not rewrite visual snapshots to match a local-only rendering difference. However, `ghcr.io/iloveitaly/playwright-loophole:vX.Y.Z` tags can be rebuilt in place and shift Linux Chromium font rendering in CI without changing the version tag. When CI fails only on `playwright-visual-snapshot` diffs (even if reproduced on `master`), inspect the CI `actual_*.png` and `diff_*.png` artifacts to confirm only expected rendering/font shifts, then refresh the baselines with `just py_playwright_visual-download` rather than regenerating locally with `--update-snapshots` (macOS arm64 Chromium can emit different PNG bytes than CI x86_64).
