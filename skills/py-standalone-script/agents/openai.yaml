@@ -1,0 +1,3 @@
+interface:
+  display_name: "Standalone Python Script"
+  short_description: "Write a uv script with Click, structlog_config, and colored CLI output"

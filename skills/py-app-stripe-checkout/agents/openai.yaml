@@ -1,0 +1,3 @@
+interface:
+  display_name: "Python App Stripe Checkout"
+  short_description: "Implement the four-step FastAPI Stripe Checkout flow"
