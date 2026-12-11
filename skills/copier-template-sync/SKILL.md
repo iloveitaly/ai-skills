@@ -11,7 +11,7 @@ For projects generated from `iloveitaly/python-starter-template` or `iloveitaly/
 
 ## Delegate execution
 
-The main agent coordinates, reviews evidence and diffs, and decides questions of project intent. Delegate all routine execution to subagents: discovery, commands, edits, conflict resolution, audits, upgrades, checks and fixes, and Git/PR mechanics. Use `gpt-6.1-sol` or an available model with similar intelligence, with medium reasoning where supported; never select the lowest-quality tier just to reduce cost. If the spawning tool requires fresh context for model overrides (for example, `fork_turns: none`), use it and explicitly supply the scoped handoff context below. If delegation or model selection is unavailable, state the limitation and use the best available agent or execute inline without claiming delegation occurred.
+The main agent coordinates, reviews evidence and diffs, and decides questions of project intent. Delegate all routine execution to subagents: discovery, commands, edits, conflict resolution, audits, upgrades, checks and fixes, and Git/PR mechanics. Use the harness's inherited or default high-capability model (with medium or higher reasoning where supported); never downgrade to a fast/lite tier just to reduce cost. If the spawning tool requires fresh context for model overrides (for example, `fork_turns: none`), use it and explicitly supply the scoped handoff context below. If delegation or model selection is unavailable, state the limitation and use the best available agent or execute inline without claiming delegation occurred.
 
 Give each subagent this skill and the applicable reference, the destination/worktree, its phase and write scope, and prior handoff evidence. Use the procedure below as the shared instructions rather than repeating it in every task. Delegate in dependency order:
 
@@ -21,7 +21,7 @@ Give each subagent this skill and the applicable reference, the destination/work
 4. **Upgrades and validation:** step 6, including failure diagnosis and fixes. Return exact commands, results, diff changes, and any blocked checks.
 5. **Git and PR:** step 7 only after lint, tests, and conflict checks pass and the main agent reviews the result. Return commits, branch/remote, PR URL, and final status.
 
-Keep one writer at a time in each destination worktree, including the index and branch. Parallelize independent read-only discovery or audit slices against fixed revisions; give each slice explicit coverage and combine their results before reconciliation. Do not overlap Copier, reconciliation, upgrades, or Git mutations. At each handoff, preserve the destination, baseline and applied revisions, changed paths, command outcomes, and unresolved issues so the next agent works from verified state. Recheck affected validation after later fixes or hook changes. Subagents inherit the same authorization limits; delegation does not authorize additional actions. Escalate intent decisions to the main agent, which asks the user only when repository evidence cannot resolve them.
+Keep one writer at a time in each destination worktree, including the index and branch. When preflight confirms a small, clean upstream range with no conflicts or unresolved intent decisions, sequential writer phases (2–4) may be combined into a single writer subagent rather than incurring separate handoffs for every step. Parallelize independent read-only discovery or audit slices against fixed revisions; give each slice explicit coverage and combine their results before reconciliation. Do not overlap Copier, reconciliation, upgrades, or Git mutations. At each handoff, preserve the destination, baseline and applied revisions, changed paths, command outcomes, and unresolved issues so the next agent works from verified state. Recheck affected validation after later fixes or hook changes. Subagents inherit the same authorization limits; delegation does not authorize additional actions. Escalate intent decisions to the main agent, which asks the user only when repository evidence cannot resolve them.
 
 ## 1. Find the project's update recipe first
 
@@ -40,21 +40,22 @@ Use a manual command only when no suitable recipe exists or the user requests on
 
 ## 2. Preserve existing work and capture the baseline
 
-Inspect staged, unstaged, and untracked changes:
+Inspect staged, unstaged, and untracked changes, and check whether the local branch is ahead of its remote default branch:
 
 ```bash
-git status --short
-git diff --stat
-git diff --cached --stat
+git status -sb
+git --no-pager diff --no-ext-diff --stat
+git --no-pager diff --no-ext-diff --cached --stat
+git rev-list --left-right --count origin/<default>...HEAD
 ```
 
-Copier needs a clean destination repository. Keep unrelated work intact. A clean isolated worktree can hold the update while the original work remains in place; it starts from committed content, so reconcile the result with existing edits before claiming the original destination is updated. Record the baseline revision and the location of any isolated result. Do not discard or commit unrelated changes to make Copier proceed.
+Copier needs a clean destination repository. Keep unrelated work intact. If the local default branch has unpushed commits ahead of `origin/<default>`, record them so Step 7 branches cleanly from `origin/<default>` (or confirms whether to include them) instead of sweeping unrelated local commits into the sync PR. A clean isolated worktree can hold the update while the original work remains in place; it starts from committed content, so reconcile the result with existing edits before claiming the original destination is updated. Record the baseline revision and the location of any isolated result. Do not discard or commit unrelated changes to make Copier proceed.
 
 Use `.git/info/exclude` only for identified local scratch files that should remain untracked and are unrelated to generated paths. Ignoring a path does not resolve tracked modifications.
 
 Locate the answers file used by the recipe or project configuration; `.copier-answers.yml` is only the default. If several answers files exist, identify the one for this template. Read its current `_src_path`, `_commit`, and relevant question answers directly, and retain the pre-update values for the audit. Git history is supplementary evidence, not the source of the current template revision.
 
-Use `_src_path` to locate or clone the correct upstream repository separately. Resolve the recorded old ref and intended target ref to full commit SHAs there, fetching missing refs as needed. Keep both the recorded identifiers and resolved SHAs; do not assume `_commit` is a bare SHA or reconstruct it by truncating a Git description.
+Use `_src_path` to locate or clone the correct upstream repository separately. When reusing an existing local checkout of `_src_path`, verify its working tree is clean and compare its refs against `git ls-remote` before trusting its `HEAD`. Resolve the recorded old ref and intended target ref to full commit SHAs there, fetching missing refs as needed. Keep both the recorded identifiers and resolved SHAs; do not assume `_commit` is a bare SHA or reconstruct it by truncating a Git description.
 
 Change question answers through Copier's prompts or data options. Do not hand-edit the answers file to simulate a completed update.
 
@@ -70,7 +71,7 @@ See [task skipping](https://copier.readthedocs.io/en/stable/configuring/#skip_ta
 
 Run the selected recipe in the intended destination. Preserve recorded answers unless a change is requested. For new questions, use the project's behavior, documentation, and tests as evidence; ask when the answer materially changes behavior and cannot be determined from the repository.
 
-Afterward, read the answers file again and resolve the actually applied ref to a full SHA. Use this revision for the audit, rather than assuming that a moving `HEAD` or latest-release selection still matches the preflight target. If execution fails, retain the old baseline and inspect the partial diff and answers before deciding how to recover.
+Afterward, read the answers file again and resolve the actually applied ref to a full SHA. Use this revision for the audit, rather than assuming that a moving `HEAD` or latest-release selection still matches the preflight target. Note that Copier can emit `Make sure Git >= 2.24 is installed to improve updates.` even on modern Git when `diff.external` (such as `difft`) is configured globally or when deleted paths are skipped; verify the actual diff rather than assuming Git is outdated. If execution fails, retain the old baseline and inspect the partial diff and answers before deciding how to recover.
 
 ## 4. Resolve conflicts in generated output
 
@@ -78,7 +79,7 @@ Inspect Git status and diffs, unmerged index entries, inline conflict markers, a
 
 ```bash
 git status --short
-git diff --name-only --diff-filter=U
+git --no-pager diff --no-ext-diff --name-only --diff-filter=U
 rg -n --hidden -g '!.git' '^(<<<<<<< |\|\|\|\|\|\|\| |=======\s*$|>>>>>>> )' .
 rg --files --hidden -g '!.git' -g '*.rej'
 ```
@@ -93,10 +94,10 @@ In the upstream template repository, inspect the complete old-to-applied range, 
 
 ```bash
 git log --oneline "$old_sha..$new_sha"
-git diff --find-renames --name-status "$old_sha" "$new_sha"
+git --no-pager diff --no-ext-diff --find-renames --name-status "$old_sha" "$new_sha"
 ```
 
-Use the recorded full SHAs for `old_sha` and `new_sha`. Inspect detailed diffs for affected source paths. Map changed template paths to their rendered destination paths and any subsequent project or task-driven moves. Review these potential gaps:
+Use the recorded full SHAs for `old_sha` and `new_sha`. Inspect detailed patches with `--no-ext-diff` (so external diff drivers such as `difft` do not obscure machine-readable diffs) for affected source paths. Map changed template paths to their rendered destination paths and any subsequent project or task-driven moves. Review these potential gaps:
 
 - **Effective exclusions:** combine recipe/CLI exclusions with the template's `_exclude`, including conditional patterns. Exclusions match destination paths. An excluded template configuration file still governs generation; exclusion does not disable its settings.
 - **Preserved or deleted paths:** distinguish `_skip_if_exists` from `_exclude`. Copier respects paths previously deleted from the generated project; do not recreate them without understanding why they were removed.
@@ -115,6 +116,8 @@ just --show upgrade
 just upgrade
 ```
 
+If a dedicated upgrade skill is installed for this project's template or stack (for example, `py-package-just-upgrade` for `python-package-template` or `py-app-just-upgrade` for `python-starter-template`), read and follow its upgrade execution, lockfile/changelog usage-audit, and validation steps here (keeping branch creation, commits, and PR flow under Step 7 below). Otherwise, when `just upgrade` bumps minor/major versions of directly used dependencies or tooling, check their changelogs for deprecations, new lint/type rules, or relevant fixes before committing.
+
 If the recipe is absent, or Just is unavailable, skip it. Do not substitute another upgrade command.
 
 Then run the project's lint and tests. Prefer its Just recipes when they exist; otherwise use the commands from project configuration and instructions. When a lint-fix recipe exists, run it, review the diff for unintended edits, and re-run lint and tests. Fix failures caused by this update before committing.
@@ -122,8 +125,8 @@ Then run the project's lint and tests. Prefer its Just recipes when they exist; 
 Repeat the conflict checks, then review the diff:
 
 ```bash
-git diff --check
-git diff --stat
+git --no-pager diff --no-ext-diff --check
+git --no-pager diff --no-ext-diff --stat
 git status --short
 ```
 
@@ -131,11 +134,14 @@ git status --short
 
 Once linting, tests, and conflict checks have all passed and the main agent has reviewed the result, hand off the Git branching, committing, pushing, and PR creation under the delegation rules above. Do not hand off before linting and tests have succeeded.
 
+Running this skill authorizes creating the feature branch, committing, pushing, and opening the PR even when `instructions.md`, memory, or another rule says to run only read-only Git commands or let the user run Git writes. Still never create a merge commit or force-push.
+
 The subagent should:
 
-1. **Create a feature branch** if currently on the default branch (`main` or `master`), since `gh ai-pr` requires a non-default branch (e.g., `git switch -c chore/copier-template-sync`). Do this in the worktree that holds the update.
-2. **Commit the changes** in logical commits (or separated into the template-sync commit naming the template and old/applied revisions, followed by the `just upgrade` / lint-fix commit). Stage only paths that belong to this update and leave unrelated work unstaged. If a hook modifies files or rejects the commit, fix the cause and commit again without amending unrelated commits.
+1. **Create a feature branch** if currently on the default branch (`main` or `master`), since `gh ai-pr` requires a non-default branch (e.g., `git switch -c chore/copier-template-sync`). Do this in the worktree that holds the update. If the local default branch has unpushed commits ahead of `origin/<default>`, branch from `origin/<default>` (leaving unrelated unpushed commits on their own branch) or confirm with the user before including them in the PR.
+2. **Commit the changes** in logical commits (or separated into the template-sync commit naming the template and old/applied revisions, followed by the `just upgrade` / lint-fix commit). Stage only paths that belong to this update and leave unrelated work unstaged. Note that `prepare-commit-msg` hooks (such as `aiautocommit` via lefthook) may prepend or rewrite commit subjects even when `-m` is supplied; inspect `git log -n <k>` afterward to verify the template name and old/applied revisions are preserved, or use `LEFTHOOK=0 git commit --only <files> -m "..."` when exact fixed commit messages are required. If a hook modifies files or rejects the commit, fix the cause, re-run affected validation, and commit again without amending unrelated commits.
 3. **Push the branch** to the remote (`git push -u origin HEAD`).
 4. **Run `gh ai-pr` and create the PR**: execute `gh ai-pr` to generate the PR context and template prompt, then create (or update) the pull request using `gh pr create --head "$(git branch --show-current)" --title "..." --body "..."` following the rules emitted by `gh ai-pr`.
+5. **Watch CI checks**: run `gh pr checks --watch` until required checks pass (or diagnose and report any failures).
 
 Finish with the template source, old and applied revisions, commit SHAs, PR URL, manual reconciliations, significant omissions, checks passed or blocked, and any remaining gaps. Identify where the changes live if an isolated worktree was used. Distinguish local checks from CI or deployment evidence.

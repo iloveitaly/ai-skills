@@ -23,12 +23,13 @@ The starter recipe adds CLI exclusions beyond those in [copier.yml](https://gith
 - Check both the template's tool configuration and excluded project configuration when tool pins or dependency inputs changed.
 - Inspect the bootstrap script and tasks for file transformations that explain destination differences. Initialization commits, host setup, trust commands, and environment activation are not a checklist to replay during updates.
 - Linting may span Python, frontend, database, and development configuration. When the update affects one of those surfaces, include it in the lint and test run from the main procedure.
+- For Step 6 (`just upgrade`), read and follow the `py-app-just-upgrade` skill if installed (non-interactive `just upgrade --yes`, lockfile/changelog usage auditing, security findings, and validation), keeping branch/commit/PR orchestration under Step 7 of `copier-template-sync`.
 
 ## python-package-template
 
 ### Answers and CLI behavior
 
-Recent revisions of [copier.yml](https://github.com/iloveitaly/python-package-template/blob/master/copier.yml) configure `.copier/.copier-answers.yml`. Older projects can have a root `.copier-answers.yml`. Identify the existing file and how the local recipe selects it before running an update; use the appropriate `--answers-file` option if a manual invocation requires it. Do not move or recreate the file solely to match a newer default.
+Recent revisions of [copier.yml](https://github.com/iloveitaly/python-package-template/blob/master/copier.yml) configure `.copier/.copier-answers.yml`, while the template also ships root `.copier-answers.yml.jinja`. Older projects can have a root `.copier-answers.yml` with a local recipe that omits `--answers-file`. Identify the existing file and how the local recipe selects it before running an update; use the appropriate `--answers-file` option if a manual invocation requires it. Do not move or recreate the file solely to match a newer default. Immediately after Copier runs, verify that root `.copier-answers.yml` was updated in place and no stray `.copier/.copier-answers.yml` was created.
 
 Keep recorded `is_cli_tool`, `build_workflow`, `publish_docker_image`, `include_postgres`, and `add_llm_rules` choices unless a change is requested. If `is_cli_tool` is newly introduced, inspect entry points, module execution, documentation, and tests. Absence of `[project.scripts]` alone does not establish that the project has no CLI.
 
@@ -53,3 +54,4 @@ Review relevant upstream changes to checkout depth, mise setup and bootstrap opt
 - Inspect effective exclusions for project-owned files such as `uv.lock`, `mise.lock`, metadata, licenses, and changelogs. Use the project's sync/lock commands when inputs changed.
 - Inspect skipped workflow selection, conditional Docker/database files, tool setup, and rule-generation tasks. Respect their conditions and existing project choices. Do not regenerate a secret-scanning baseline or change GitHub settings as an automatic part of template reconciliation.
 - Local recipe names vary. `uv sync`, `just lint-fix`, `just lint`, and `just test` are common. Add packaging or CLI checks when the update affects them.
+- For Step 6 (`just upgrade`), read and follow the `py-package-just-upgrade` skill if installed (non-interactive `just upgrade`, `uv_build` constraint check, `gh-actions-lock` / `llm-ide-rules` updates when present, minor/major/tooling changelog auditing for usage updates, `uv build`, CLI smoke checks, and post-PR CI checks), keeping branch/commit/PR orchestration under Step 7 of `copier-template-sync`.
