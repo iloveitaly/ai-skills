@@ -50,7 +50,7 @@ Review relevant upstream changes to checkout depth, mise setup and bootstrap opt
 ### Package and tool reconciliation
 
 - In `pyproject.toml`, preserve project name, version policy, application dependencies, entry points, and custom tool configuration. Reconcile upstream build requirements, classifiers, and development dependencies from the actual diff rather than hardcoded versions.
-- When upstream changes version imports or exports, adapt the project's package layout and public API. Preserve existing import tests and add or adapt version checks only when the change warrants them. Remove a `main()` placeholder only after confirming it is unused boilerplate.
+- When upstream changes version imports or exports, adapt the project's package layout and public API using explicit redundant aliases (`from .version import __version__ as __version__`) instead of introducing `__all__`, unless `__all__` is already required by the project. Preserve existing import tests and add or adapt version checks only when the change warrants them. Remove a `main()` placeholder only after confirming it is unused boilerplate.
 - Inspect effective exclusions for project-owned files such as `uv.lock`, `mise.lock`, metadata, licenses, and changelogs. Use the project's sync/lock commands when inputs changed.
 - Inspect skipped workflow selection, conditional Docker/database files, tool setup, and rule-generation tasks. Respect their conditions and existing project choices. Do not regenerate a secret-scanning baseline or change GitHub settings as an automatic part of template reconciliation.
 - Local recipe names vary. `uv sync`, `just lint-fix`, `just lint`, and `just test` are common. Add packaging or CLI checks when the update affects them.
