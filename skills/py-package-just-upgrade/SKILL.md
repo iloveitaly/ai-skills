@@ -84,9 +84,16 @@ If the package defines `[project.scripts]` and the repo has a `just install_edit
 
 ## Instructions
 
-After `just upgrade`, run `llm-ide-rules download`, then `llm-ide-rules ignores all`. Download refreshes `instructions.md` and `commands.md` from `iloveitaly/llm-ide-rules` and explodes agent rules. `ignores` with no arguments rewrites `.gitignore` for the detected agent only; `all` rewrites the AI instruction block for every client.
+After `just upgrade`, run:
 
-If the repo previously tracked exploded rule files directly (such as `.cursor/rules/*`, `.github/copilot-instructions.md`, or `.github/instructions/*`), check `git ls-files -ci --exclude-standard` and untrack any newly-gitignored rule files with `git rm --cached` before making the `docs(ai): updating instructions` commit.
+```bash
+uvx llm-ide-rules download --repo https://github.com/iloveitaly/python-package-prompts
+uvx llm-ide-rules ignores all
+```
+
+Pass `--repo https://github.com/iloveitaly/python-package-prompts` instead of bare `llm-ide-rules download`, which defaults to the full-stack `iloveitaly/llm-ide-rules` monorepo. `download` refreshes `instructions.md` (preserving project-specific content after `<!-- END CLONED INSTRUCTIONS -->`) and explodes agent rules; `python-package-prompts` does not ship `commands.md`. `ignores` with no arguments rewrites `.gitignore` for the detected agent only; `all` rewrites the AI instruction block for every client.
+
+If the repo previously tracked exploded rule files directly (such as `.cursor/rules/*`, `.github/copilot-instructions.md`, or `.github/instructions/*`), check `git ls-files -ci --exclude-standard` and untrack any newly-gitignored rule files with `git rm --cached` before making the `docs(ai): updating instructions` commit. If switching from `iloveitaly/llm-ide-rules`, remove any stale untracked exploded rule files (and `tests/AGENTS.md`) that are no longer ignored.
 
 ## Security findings
 
