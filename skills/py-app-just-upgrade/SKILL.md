@@ -29,7 +29,7 @@ just upgrade --yes
 
 1. `_dev_only`
 2. Before `tooling_upgrade`, bump `github/gh-actions-lock` if needed (see below).
-3. `tooling_upgrade` body: `mise self-update --yes`, rewrite `min_version` in `.config/mise.dev.toml` to `mise --version`, `mise upgrade --yes --no-global`, `mise lock`, `git add` mise configs and `web/package.json`, then `gh extension install github/gh-actions-lock --pin <pin>`, `gh actions-lock --relock`, and `git add` `.github/workflows` and `.github/actions`. Workflows keep major version tags; immutable SHAs live in `.github/workflows/actions.lock`. Review lockfile diffs the same way as other dependency bumps.
+3. `tooling_upgrade` body: `mise self-update --yes`, rewrite `min_version` in `.config/mise.dev.toml` to `mise --version`, `mise backends switch --yes`, `mise upgrade --yes --no-global`, `mise lock`, `git add` mise configs and `web/package.json`, then `gh extension install github/gh-actions-lock --pin <pin>`, `gh actions-lock --relock`, and `git add` `.github/workflows` and `.github/actions`. Workflows keep major version tags; immutable SHAs live in `.github/workflows/actions.lock`. Review lockfile diffs the same way as other dependency bumps.
 4. Subsequent deps, after that body: `_mise_web_version_sync`, `_js_sync-engine-versions`, `_mise_gha_version_sync`
 5. `js_upgrade`: npm-check-updates, `pnpm install`, `pnpm audit --fix=update`, `update-browserslist-db`, `git add` `web/package.json` and `web/pnpm-*.yaml`. `pnpm audit --fix=update` can exit 0 with unresolved vulnerabilities; review them as described in Security findings.
 6. `py_upgrade`: `uv sync -U --group=debugging-extras`, `uv tool upgrade --all`, `git add` `pyproject.toml` `uv.lock`
@@ -107,6 +107,8 @@ Skip patch bumps. Diff `web/package.json`, `pyproject.toml`, the lockfiles (incl
 2. **Improvements** (new flags, options, APIs, or fixes that resolve existing workarounds/`TODO`s in this repo). Apply clear, low-risk improvements with the upgrade; surface improvements that carry tradeoffs or need broader refactoring concisely in the PR description and final summary.
 
 Keep call-site fixes minimal—change only the lines the new version requires without renaming functions, extracting helpers, or rewriting surrounding control flow.
+
+When an owned `iloveitaly/*` dependency (such as `dbos-healthcheck`) breaks on an upgraded package, do not add an upper-bound constraint in `pyproject.toml`; locate the local checkout with `find-git-repo` (defined in `~/.config/mbianco/git`, pass `-r` if stale) and fix or upgrade it there.
 
 A symbol present in a package's types and browser entry can be missing from its node entry. A named import of that symbol from a module loaded by both the client and the server fails the prerender inside `just py_js-build`. Call it only when the export is present, or from client-only code, and run `just py_js-build` after that kind of change. `just js_lint` does not prerender. `just py_lint` includes pyright.
 
