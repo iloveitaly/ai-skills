@@ -1,0 +1,3 @@
+interface:
+  display_name: "Python Stripe Backend"
+  short_description: "StripeClient, ExpandableField typing, pagination, and disputed charges"
